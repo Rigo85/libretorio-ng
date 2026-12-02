@@ -42,6 +42,15 @@ describe('Authentication during playback', () => {
     expect(search.searchText).toBe('old search');
     http.expectOne('/api/login').flush('');expect(search.searchText).toBe('');
   });
+  it('sends Turnstile only with the login, preserving CSRF and credentials', () => {
+    auth=TestBed.inject(AuthService);
+    auth.login('test@example.test','password','turnstile-response').subscribe();
+    http.expectOne('/api/csrf-token').flush({csrfToken:'csrf'});
+    const request=http.expectOne('/api/login');
+    expect(request.request.body).toEqual({email:'test@example.test',password:'password',turnstileToken:'turnstile-response'});
+    expect(request.request.headers.get('X-CSRF-Token')).toBe('csrf');
+    expect(request.request.withCredentials).toBeTrue();request.flush('');
+  });
   it('does not log out on a transient server failure', fakeAsync(() => {
     auth = TestBed.inject(AuthService);
     TestBed.inject(SearchTextService).setSearchText('preserved');

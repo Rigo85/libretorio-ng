@@ -14,7 +14,7 @@ describe("AuthInterceptor", () => {
 	});
 
 	it("does not recursively log out for authentication endpoint failures", () => {
-		for (const url of ["/api/login", "/api/logout", "/api/csrf-token"]) {
+		for (const url of ["/api/login", "/api/login-challenge", "/api/logout", "/api/csrf-token"]) {
 			interceptor.intercept(new HttpRequest("GET", url), unauthorized).subscribe({error: () => {}});
 		}
 		expect(auth.logout).not.toHaveBeenCalled();

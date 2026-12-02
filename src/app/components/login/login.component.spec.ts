@@ -4,7 +4,15 @@ import { LoginComponent } from './login.component';
 import { AuthService } from '../../services/auth.service';
 import { Router } from '@angular/router';
 import { of, throwError, Subject } from 'rxjs';
-import {signal} from '@angular/core';
+import {Component, Input, Output, EventEmitter, signal, forwardRef} from '@angular/core';
+import {LoginChallengeComponent, LoginChallengeState} from './login-challenge.component';
+
+@Component({selector:'app-login-challenge',template:'',providers:[{provide:LoginChallengeComponent,useExisting:forwardRef(()=>ChallengeStub)}]})
+class ChallengeStub {
+  @Input() busy=false;
+  @Output() changed=new EventEmitter<LoginChallengeState>();
+  refresh=jasmine.createSpy('refresh');
+}
 
 describe('LoginComponent', () => {
   let component: LoginComponent;
@@ -21,10 +29,12 @@ describe('LoginComponent', () => {
       imports: [LoginComponent],
       providers: [{provide: AuthService, useValue: auth}, {provide: Router, useValue: router}]
     })
+    .overrideComponent(LoginComponent, {remove:{imports:[LoginChallengeComponent]},add:{imports:[ChallengeStub]}})
     .compileComponents();
 
     fixture = TestBed.createComponent(LoginComponent);
     component = fixture.componentInstance;
+    component.challenge = {ready:true};
     fixture.detectChanges();
   });
 
@@ -35,7 +45,7 @@ describe('LoginComponent', () => {
   it('opens Inicio after successful authentication', () => {
     component.loginForm.setValue({email: 'login@example.test', password: 'test-password'});
     component.onSubmit();
-    expect(auth.login).toHaveBeenCalledOnceWith('login@example.test', 'test-password');
+    expect(auth.login).toHaveBeenCalledOnceWith('login@example.test', 'test-password', undefined);
     expect(router.navigate).toHaveBeenCalledOnceWith(['/inicio']);
   });
 
@@ -53,6 +63,8 @@ describe('LoginComponent', () => {
     component.onSubmit();
     expect(router.navigate).not.toHaveBeenCalled();
     expect(component.error).toBe('Login failed.');
+    expect(component.challenge.ready).toBeFalse();
+    expect(component.challengeWidget?.refresh).toHaveBeenCalledTimes(1);
   });
 
   it('does not redirect for a response arriving after destruction', () => {
@@ -91,5 +103,19 @@ describe('LoginComponent', () => {
     component.onSubmit();component.retryLogout();component.onSubmit();
     expect(auth.logout).not.toHaveBeenCalled();expect(auth.login).toHaveBeenCalledTimes(1);
     pending.complete();expect(component.loggingIn).toBeFalse();
+  });
+
+  it('blocks Enter/submit until the challenge is ready', () => {
+    component.loginForm.setValue({email:'test@example.test',password:'password'});
+    component.challenge={ready:false};component.onSubmit();fixture.detectChanges();
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('button[type=submit]').disabled).toBeTrue();
+  });
+
+  it('forwards the token and does not persist it or change the login destination', () => {
+    component.loginForm.setValue({email:'test@example.test',password:'password'});
+    component.challenge={ready:true,token:'token'};component.onSubmit();
+    expect(auth.login).toHaveBeenCalledOnceWith('test@example.test','password','token');
+    expect(router.navigate).toHaveBeenCalledOnceWith(['/inicio']);
   });
 });

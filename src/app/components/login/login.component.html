@@ -47,7 +47,8 @@
               required
               />
           </div>
-          <button type="submit" class="btn btn-primary" [disabled]="loggingIn || authService.logoutPending()">Login</button>
+          <app-login-challenge [busy]="loggingIn" (changed)="challenge = $event" />
+          <button type="submit" class="btn btn-primary" [disabled]="loggingIn || authService.logoutPending() || !challenge.ready">Login</button>
           @if (error) {
             <div class="text-danger mt-3">{{ error }}</div>
           }

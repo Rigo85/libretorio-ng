@@ -84,13 +84,13 @@ export class AuthService implements OnDestroy {
 			.pipe(map(r => r.csrfToken));
 	}
 
-	login(email: string, password: string): Observable<void> {
+	login(email: string, password: string, turnstileToken?: string): Observable<void> {
 		return defer(() => this.logoutPending()
 			? throwError(() => new Error('Logout is still pending')) : this.getCsrfToken()).pipe(
 			switchMap(token =>
 				this.http.post<void>(
 					"/api/login",
-					{email, password},
+					{email, password, ...(turnstileToken ? {turnstileToken} : {})},
 					{
 						headers: {"X-CSRF-Token": token},
 						withCredentials: true,
