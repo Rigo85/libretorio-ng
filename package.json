@@ -16,6 +16,10 @@
   },
   "private": true,
   "overrides": {
+    "@angular-devkit/build-angular": {
+      "http-proxy-middleware": "4.2.2",
+      "terser": "5.51.3"
+    },
     "@angular/build": {
       "vite": "8.3.3"
     },
