@@ -20,7 +20,18 @@
               <canvas #pageCanvas [attr.data-page]="view.page" role="img" [hidden]="!view.ready" [attr.aria-hidden]="view.text ? true : null" [style.top.px]="view.sliceTop" [style.width.px]="view.width" [style.height.px]="view.sliceHeight" [attr.aria-label]="'Página ' + (view.page + 1) + ' de ' + pages"></canvas>
               <div #pageTextLayer class="pdf-text-layer" [attr.data-page]="view.page" [style.height.px]="view.contentHeight"></div>
               @if(searchHighlight?.page===view.page){@for(rect of searchHighlight?.rects;track $index){<span class="search-highlight" [style.left.px]="rect.left" [style.top.px]="rect.top" [style.width.px]="rect.width" [style.height.px]="rect.height"></span>}}
-              @if(!reading){@for(link of view.links;track $index){<button class="pdf-link" [style.left.px]="link.box[0]" [style.top.px]="link.box[1]" [style.width.px]="link.box[2]-link.box[0]" [style.height.px]="link.box[3]-link.box[1]" [attr.aria-label]="'Ir a pagina '+(link.page+1)" [title]="'Ir a pagina '+(link.page+1)" (click)="followLink(link.uri,$event)"></button>}}
+              @if(!reading){@for(link of view.links;track $index){
+                @if(link.href !== undefined){
+                  <a class="pdf-link" [style.left.px]="link.box[0]" [style.top.px]="link.box[1]"
+                     [style.width.px]="link.box[2]-link.box[0]" [style.height.px]="link.box[3]-link.box[1]"
+                     [href]="link.href" target="_blank" rel="noopener noreferrer" (click)="guardLinkSelection($event)"
+                     [attr.aria-label]="(link.label || 'Ficha en Libretorio') + ' (nueva pestaña)'" [title]="link.label || 'Ficha en Libretorio'"></a>
+                } @else {
+                  <button class="pdf-link" [style.left.px]="link.box[0]" [style.top.px]="link.box[1]"
+                          [style.width.px]="link.box[2]-link.box[0]" [style.height.px]="link.box[3]-link.box[1]"
+                          [attr.aria-label]="'Ir a página '+(link.page+1)" [title]="'Ir a página '+(link.page+1)" (click)="followLink(link.uri,$event)"></button>
+                }
+              }}
               @if (view.error) { <p class="page-error" role="alert">{{ view.error }}</p> }
               @else if (!view.ready) { <span class="page-loading">Cargando página {{ view.page + 1 }}…</span> }
               <span class="page-label" aria-hidden="true">{{ view.page + 1 }}</span>
@@ -43,7 +54,7 @@
     </footer>
   }
   <dialog #settingsDialog class="reading-settings" aria-labelledby="panel-heading" (click)="onBackdrop($event)">
-    <header><h2 id="panel-heading">{{ panel === 'settings' ? 'Lectura' : panel === 'outline' ? 'Índice' : panel === 'links' ? 'Enlaces internos' : 'Texto de la página' }}</h2><button type="button" class="icon" (click)="closePanel()" aria-label="Cerrar panel" title="Cerrar panel" autofocus><i class="bi bi-x-lg" aria-hidden="true"></i></button></header>
+    <header><h2 id="panel-heading">{{ panel === 'settings' ? 'Lectura' : panel === 'outline' ? 'Índice' : panel === 'links' ? 'Enlaces de esta página' : 'Texto de la página' }}</h2><button type="button" class="icon" (click)="closePanel()" aria-label="Cerrar panel" title="Cerrar panel" autofocus><i class="bi bi-x-lg" aria-hidden="true"></i></button></header>
     <div class="panel-body">
       @if (panel === 'settings') {
           <div class="reading-mode" role="group" aria-label="Modo de lectura">
@@ -59,7 +70,7 @@
         }
         @if (!reading) { <label class="setting-row">Zoom<select aria-label="Zoom" [value]="zoom" (change)="changeZoom($event)" [disabled]="busy"><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select></label> }
         <label class="setting-row toggle"><span>Modo oscuro</span><input type="checkbox" aria-label="Modo oscuro" [checked]="dark" (change)="toggleDark()" [disabled]="busy"></label>
-        @if(pageLinks.length){<button type="button" (click)="openPanel('links')">Enlaces de esta pagina (Original)</button>}
+        @if(pageLinks.length){<button type="button" (click)="openPanel('links')">Enlaces de esta página</button>}
         <details class="diagnostics"><summary>Diagnóstico</summary>
           <output>Apertura: {{ round(metrics.openMs) }} ms · Primera página: {{ round(metrics.firstPageMs) }} ms · Render: {{ round(metrics.renderMs) }} ms</output>
           <output>Transferido: {{ mb(metrics.bytes) }} / {{ mb(metrics.size) }} MiB · Rangos: {{ metrics.requests }}</output>
@@ -70,7 +81,11 @@
         </details>
       } @else if (panel === 'outline') {
         <nav class="outline" aria-label="Índice del documento">@for (item of outline; track $index) { <button type="button" [disabled]="busy" (click)="outlinePage(item.page)" [style.padding-left.px]="8 + item.depth * 12">{{ item.title }}</button> }</nav>
-      } @else if(panel==='links') {<nav class="outline" aria-label="Enlaces internos">@for(link of pageLinks;track $index){<button (click)="followLink(link.uri)">Pagina {{link.page+1}} (Original)</button>}</nav>}
+      } @else if(panel==='links') {<nav class="outline" aria-label="Enlaces de esta página">@for(link of pageLinks;track $index){
+        @if(link.href !== undefined){<a [href]="link.href" target="_blank" rel="noopener noreferrer">{{link.label || ('Ficha ' + ($index+1))}} <span aria-label="Nueva pestaña">↗</span></a>
+          @if(reading && !link.label){<button (click)="locateOriginal(link.ratio)">Ver ubicación en Original</button>}}
+        @else{<button (click)="followLink(link.uri)">Página {{link.page+1}} (Original)</button>}
+      }</nav>}
       @else { <pre class="page-text">{{ pageText || 'Sin texto extraíble en esta página' }}</pre> }
     </div>
   </dialog>

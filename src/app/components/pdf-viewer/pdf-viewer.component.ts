@@ -14,7 +14,8 @@ import {domSearchWindow} from '../../core/dom-search';
 import {NgTemplateOutlet} from '@angular/common';
 
 type PageView = {page: number; top: number; height: number; width: number; contentHeight: number;
-  sliceTop: number; sliceHeight: number; ready: boolean; text: string; error: string;links?:{uri:string;page:number;box:number[]}[]};
+  sliceTop: number; sliceHeight: number; ready: boolean; text: string; error: string;links?:PdfLink[]};
+type PdfLink = {uri:string;page:number;box:number[];href?:undefined;label?:undefined;ratio?:never} | {href:string;label?:string;ratio:number;box:number[];page?:never;uri?:never};
 const PREFERENCES = 'libretorio:pdf:preferences:v1';
 
 @Component({selector: 'pdf-viewer', imports: [RecoverableSpeechComponent,ReadingStatusComponent,DocumentSearchComponent,NgTemplateOutlet],
@@ -356,7 +357,14 @@ export class PdfViewerComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     this.historyWarning='La coincidencia esta en esta pagina, pero no se pudo ubicar en esta maquetacion.';
   }
-  async followLink(uri:string,event?:Event){
+  guardLinkSelection(event:Event){if(document.getSelection()?.isCollapsed===false)event.preventDefault();}
+  locateOriginal(ratio:number){
+    const page=this.page;
+    this.closePanel();this.setReading(false);this.render(page);
+    this.pendingAnchor={page,ratio};
+  }
+  async followLink(uri:string|undefined,event?:Event){
+    if(!uri)return;
     if(event && document.getSelection()?.toString())return;
     const worker=this.worker;
     try{const destination=await this.searchChannel?.request({type:'link-destination',uri},new AbortController().signal);

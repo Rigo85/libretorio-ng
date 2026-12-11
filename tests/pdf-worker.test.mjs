@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import * as mupdf from 'mupdf';
 
-function fixturePdf(rotation = 0, includeText = true) {
+function fixturePdf(rotation = 0, includeText = true, urls = []) {
   const doc = new mupdf.PDFDocument(), font = new mupdf.Font('Times-Roman');
   const ref = doc.addSimpleFont(font);
   const lines = Array.from({length: 36}, (_, i) => `0 -18 Td (Line ${i}: Reading keeps the complete text on this page.) Tj`).join('\n');
@@ -14,6 +14,9 @@ function fixturePdf(rotation = 0, includeText = true) {
   }
   const outline = doc.outlineIterator(); outline.insert({title: 'Chapter two', uri: '#page=2', open: false}); outline.destroy();
   const first=doc.loadPage(0);first.createLink([20,20,100,40],'#page=2').destroy();first.createLink([20,60,100,80],'https://outside.test/').destroy();first.destroy();
+  const linked=doc.loadPage(0);
+  for(const url of urls)linked.createLink([30,10,85,22],url).destroy();
+  linked.destroy();
   const buffer = doc.saveToBuffer('compress'); const result = buffer.asUint8Array().slice();
   buffer.destroy(); ref.destroy(); font.destroy(); doc.destroy(); return result;
 }
@@ -51,6 +54,24 @@ async function harness(bytes = fixturePdf()) {
 const options = {layoutWidth: 390, layoutHeight: 700, renderWidth: 780, fontSize: 20,
   fontFamily: 'serif', pageMargin: 12, lineHeight: 1.5, dark: false, reading: true, banded: true, zoom: 1};
 const normalize = text => text.replace(/[\s\u00ad-]/gu, '');
+test('only catalogue details and bounded searches are actionable in either layout',async()=>{
+  const origin='https://reader.test', path='/parent/3f4902642bcafe4b/id/829c1c62-2317-4912-a2db-c9ed5d4f330b';
+  const allowed=[origin+path,origin+'/buscar?q=Agency&folder=%2Fbooks%2FTrilog%C3%ADa&material=epub&subfolders=0'];
+  const h=await harness(fixturePdf(0,true,[...allowed,origin+'/api/logout',origin+'/buscar?q=x&archivo=1',
+    origin+'/buscar?q=x&q=y',origin+'/buscar?subfolders=1','https://user@reader.test'+path,
+    'http://reader.test'+path,'https://reader.test.example'+path,'javascript:void(0)']));
+  await h.send({type:'open',url:'/books/test.pdf'});
+  for(const reading of [true,false]){
+    const result=await h.send({type:'render',page:0,options:{...options,reading}});
+    const external=Array.from(result.links).filter(x=>x.href);
+    assert.deepEqual(external.map(x=>x.href).sort(),allowed.slice().sort());
+    assert.ok(external.find(x=>x.href===allowed[0]).label?.includes('Chapter'));
+    assert.equal(external.find(x=>x.href===allowed[1]).label,'Buscar Agency');
+    assert.ok(result.links.some(x=>x.page===1));
+  }
+  assert.ok(h.requests.every(r=>r.url.endsWith('/books/test.pdf')));
+  await h.send({type:'close'});
+});
 test('real PDF worker: bookmarks, reflow, bands, Original, full width, cache bounds and teardown', async () => {
   const h = await harness();
   const opened = await h.send({type: 'open', url: '/cache/prepared/prepared.pdf', options});

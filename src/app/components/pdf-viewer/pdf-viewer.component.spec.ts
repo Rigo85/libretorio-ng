@@ -92,6 +92,19 @@ describe('MuPDF reader integration', () => {
     expect(fixture.nativeElement.querySelector('.reader-header h1')).toBeNull();
     expect(fixture.nativeElement.querySelector('.reader-header').textContent).not.toContain('uuid.pdf');
   });
+  it('keeps catalogue links separate from internal navigation and exposes them in the reading panel', () => {
+    const {c,worker}=opened();respond(worker);
+    const href=location.origin+'/buscar?q=Agency';
+    c.views.find(v=>v.page===c.page)!.links=[{href,label:'Buscar Agency',ratio:0.1,box:[8,10,70,25]}];
+    fixture.changeDetectorRef.markForCheck();fixture.detectChanges();
+    const link=fixture.nativeElement.querySelector('a.pdf-link') as HTMLAnchorElement;
+    expect(link.href).toBe(href);expect(link.target).toBe('_blank');
+    expect(link.relList.contains('noopener')).toBeTrue();expect(link.relList.contains('noreferrer')).toBeTrue();
+    c.reading=true;c.openPanel('links');fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a.pdf-link')).toBeNull();
+    expect(fixture.nativeElement.querySelector('nav.outline a')?.textContent).toContain('Buscar Agency');
+    expect(c.canReturn).toBeFalse();
+  });
   it('rejects external or non-library sources before making requests', () => {
     const c = mount('https://other.test/books/file.pdf');
     expect(workers.length).toBe(0); expect(c.error).toContain('ruta');

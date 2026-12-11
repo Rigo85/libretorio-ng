@@ -198,15 +198,44 @@ function outline(items, depth = 0) {
     return [{title: item.title || 'Sin titulo', page, depth}, ...outline(item.down, depth + 1)];
   });
 }
-function internalLinks(page,options){
+function catalogueLink(raw){
+  if(raw.length>4096||/[\u0000-\u0020\\]/u.test(raw))return;
+  let url;try{url=new URL(raw);}catch{return;}
+  if(url.protocol!=='https:'||url.origin!==self.location.origin||url.username||url.password||url.hash)return;
+  if(/^\/parent\/[\da-f]{16}\/id\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(url.pathname)&&!url.search)return {href:url.href};
+  if(url.pathname!=='/buscar')return;
+  const seen=new Set(),filters=['q','title','author','isbn','description','language','folder','material'];
+  for(const [key,value] of url.searchParams){
+    if(seen.has(key)||(!filters.includes(key)&&key!=='subfolders')||!value.trim()||value.length>(key==='folder'?2048:256)||/[\u0000-\u001f]/u.test(value))return;
+    if(key==='material'&&!['epub','pdf','audio','comic'].includes(value)||key==='subfolders'&&!['0','1'].includes(value))return;
+    seen.add(key);
+  }
+  if(filters.some(k=>seen.has(k)))return {href:url.href,label:'Buscar '+(url.searchParams.get('q')||'en biblioteca')};
+}
+function pageLinks(page,options){
   const bounds=page.getBounds(),scale=options.layoutWidth*options.zoom/(bounds[2]-bounds[0]);
   const links=page.getLinks(),result=[];
+  let text;
   try{for(const link of links){
-    const uri=link.getURI();if(link.isExternal()||!uri.startsWith('#'))continue;
-    const target=document.resolveLink(uri);if(!Number.isInteger(target)||target<0||target>=document.countPages())continue;
-    const box=link.getBounds();result.push({uri,page:target,box:box.map((n,i)=>(n-bounds[i%2])*scale)});
+    const uri=link.getURI(),rect=link.getBounds();
+    if(!rect.every(Number.isFinite)||rect[2]<=rect[0]||rect[3]<=rect[1])continue;
+    const box=rect.map((n,i)=>(n-bounds[i%2])*scale);
+    if(link.isExternal()){
+      const dest=catalogueLink(uri);if(!dest)continue;
+      if(!dest.label){
+        text??=page.toStructuredText('');
+        const mid=(rect[1]+rect[3])/2;
+        const title=text.copy([rect[0],mid],[rect[2],mid]).trim();
+        if(title.length<=160&&!/[\r\n]/.test(title))dest.label=title;
+      }
+      result.push({...dest,box,ratio:Math.max(0,Math.min(1,(rect[1]-bounds[1])/(bounds[3]-bounds[1])))});
+    }else{
+      if(!uri.startsWith('#'))continue;
+      const target=document.resolveLink(uri);if(!Number.isInteger(target)||target<0||target>=document.countPages())continue;
+      result.push({uri,page:target,box});
+    }
     if(result.length>=100)break;
-  }}finally{for(const link of links)link.destroy();}
+  }}finally{text?.destroy();for(const link of links)link.destroy();}
   return result;
 }
 async function handle(data) {
@@ -263,7 +292,7 @@ async function handle(data) {
       const number = Math.max(0, Math.min(pages - 1, data.page));
       if (options.reading) {
         const result = renderReading(number, options, data.scrollTop);
-        const loaded=document.loadPage(number);try{result.links=internalLinks(loaded,options);}finally{loaded.destroy();}
+        const loaded=document.loadPage(number);try{result.links=pageLinks(loaded,options);}finally{loaded.destroy();}
         result.speech = await speechMetadata(number, options, result.lines);
         self.postMessage({id, type, page: number, pages, ...result, bytes: source.bytes, size: source.size,
           cachedPages: readingCache.size, cachedBlocks: source.blocks.size,
@@ -275,7 +304,7 @@ async function handle(data) {
       if (options.banded) {
         try {
           const result = renderOriginalBand(page, options, data.scrollTop);
-          result.links=internalLinks(page,options);
+          result.links=pageLinks(page,options);
           result.speech = await speechMetadata(number, options, result.lines);
           self.postMessage({id, type, page: number, pages, ...result, bytes: source.bytes, size: source.size,
             cachedPages: 0, cachedBlocks: source.blocks.size, requests: source.requests, elapsed: performance.now() - started,
