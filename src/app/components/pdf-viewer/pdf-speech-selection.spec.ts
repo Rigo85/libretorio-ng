@@ -4,7 +4,7 @@ import {PdfSpeechLayout} from '../../core/pdf-speech-source';
 describe('PDF speech selection descriptor',()=>{
   const layout:PdfSpeechLayout={reading:true,layoutWidth:390,fontSize:20,fontFamily:'serif',pageMargin:12,lineHeight:1.5};
   let root:HTMLElement;
-  beforeEach(()=>{root=document.createElement('div');document.body.appendChild(root);});
+  beforeEach(()=>{document.getSelection()?.removeAllRanges();root=document.createElement('div');document.body.appendChild(root);});
   afterEach(()=>{document.getSelection()?.removeAllRanges();root.remove();});
   function page(index:number,html:string,length:number) {
     const el=document.createElement('div');el.className='pdf-text-layer';el.dataset['page']=String(index);el.innerHTML=html;
