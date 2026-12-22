@@ -38,16 +38,27 @@ describe('Activity home',()=>{
     (component as any).modal=modal;
   });
   afterEach(()=>{component.ngOnDestroy();localStorage.removeItem(key);});
-  it('loads visits by default; classification does not require progress',async()=>{
-    component.kind='EPUB';await component.load();
-    expect(api.request).toHaveBeenCalledWith('GET','/history?mode=recent&kind=EPUB',undefined,undefined,jasmine.any(AbortSignal));
-    component.onlyProgress=true;await component.load();
-    expect(api.request).toHaveBeenCalledWith('GET','/history?mode=continue&kind=EPUB',undefined,undefined,jasmine.any(AbortSignal));
+  it('defaults to available materials with progress and combines the filters independently',async()=>{
+    component.ngOnInit();await Promise.resolve();await Promise.resolve();
+    expect(api.request.calls.first().args[1]).toBe('/history?mode=continue&available=1');
+    component.kind='EPUB';
+    for(const onlyProgress of [true,false])for(const availableOnly of [true,false]){
+      component.onlyProgress=onlyProgress;component.availableOnly=availableOnly;await component.load();
+      expect(api.request.calls.mostRecent().args[1]).toBe(`/history?mode=${onlyProgress?'continue':'recent'}&available=${availableOnly?1:0}&kind=EPUB`);
+    }
+    component.changeFilters();
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({onlyProgress:false,availableOnly:false,kind:'EPUB'});
+    expect(router.navigateByUrl.calls.mostRecent().args[0].queryParams).toEqual({mode:'recent',available:'0',kind:'EPUB'});
+  });
+  it('restores both unchecked filters for this account',async()=>{
+    localStorage.setItem(key,JSON.stringify({onlyProgress:false,availableOnly:false}));
+    component.ngOnInit();await Promise.resolve();await Promise.resolve();
+    expect(api.request.calls.first().args[1]).toBe('/history?mode=recent&available=0');
   });
   it('restores per-user filters without importing anonymous preferences',async()=>{
     localStorage.setItem(key,JSON.stringify({onlyProgress:true,kind:'AUDIOBOOK'}));
     component.ngOnInit();await Promise.resolve();await Promise.resolve();
-    expect(component.onlyProgress).toBeTrue();expect(component.kind).toBe('AUDIOBOOK');
+    expect(component.onlyProgress).toBeTrue();expect(component.availableOnly).toBeTrue();expect(component.kind).toBe('AUDIOBOOK');
   });
   it('ignores late responses from superseded filters',async()=>{
     let resolve!:(data:any)=>void;api.request.and.returnValue(new Promise(done=>resolve=done));
@@ -126,7 +137,7 @@ describe('Activity home',()=>{
       component.failedCovers.add('previous');component.versions['previous']='pdf';
       const rows=Array.from({length:20},(_,i)=>({...row(),id:`${page}:${i}`,archiveId:page*20+i+1}));
       api.request.and.resolveTo({items:rows,next:'older',previous:'newer',paginationVersion:2});
-      await component.load({mode:'recent',kind:'',before:String(page)});
+      await component.load({mode:'recent',availableOnly:true,kind:'',before:String(page)});
       expect(component.items.length).toBe(20);expect(component.items[0].id).toBe(`${page}:0`);
       expect(component.failedCovers.size).toBe(0);expect(Object.keys(component.versions).length).toBe(0);
     }
@@ -134,7 +145,8 @@ describe('Activity home',()=>{
   it('retains the displayed page and rolls back the URL on failed navigation',async()=>{
     api.request.and.resolveTo({items:[row()],next:'older',previous:null,paginationVersion:2});
     await component.load();router.url='/inicio?mode=recent&before=older';
-    api.request.and.rejectWith({status:503});await component.load({mode:'recent',kind:'',before:'older',explicit:true});
+    api.request.and.rejectWith({status:503});await component.load({mode:'recent',availableOnly:false,kind:'',before:'older',explicit:true});
+    expect(component.onlyProgress).toBeTrue();expect(component.availableOnly).toBeTrue();
     expect(component.items[0].id).toBe('row');expect(component.next).toBe('older');
     expect(router.serializeUrl(router.navigateByUrl.calls.mostRecent().args[0])).toBe('/inicio');
     expect(component.error).toContain('No se pudo');
@@ -145,10 +157,10 @@ describe('Activity home',()=>{
     const last=api.request.calls.mostRecent().args[4] as AbortSignal;component.ngOnDestroy();expect(last.aborted).toBeTrue();
   });
   it('preserves filters and cursor when opening and closing a reader',async()=>{
-    const page={mode:'continue' as const,kind:'FILE',before:'opaque',explicit:true};
+    const page={mode:'continue' as const,availableOnly:false,kind:'FILE',before:'opaque',explicit:true};
     (component as any).page=page;await component.open(row(),'pdf');
     const params=router.navigateByUrl.calls.mostRecent().args[0].queryParams;
-    expect(params).toEqual({mode:'continue',kind:'FILE',before:'opaque',archivo:'1',vista:'original'});
+    expect(params).toEqual({mode:'continue',available:'0',kind:'FILE',before:'opaque',archivo:'1',vista:'original'});
     (component as any).closeTarget();
     expect(router.navigateByUrl.calls.mostRecent().args[0].queryParams).toEqual(activityPageQuery(page));
   });
@@ -160,7 +172,7 @@ describe('Activity home',()=>{
     expect(apply).toHaveBeenCalledTimes(1);
   });
   it('gives explicit URL filters precedence and rejects malformed page descriptors',()=>{
-    expect(activityPage(convertToParamMap({mode:'recent'}),{mode:'continue',kind:'EPUB'})).toEqual({mode:'recent',kind:'',before:undefined,after:undefined,explicit:true});
-    for(const query of [{before:'a',after:'b'},{mode:['recent','continue']},{kind:'wrong'},{before:''},{after:'a'.repeat(513)}])expect(()=>activityPage(convertToParamMap(query))).toThrow();
+    expect(activityPage(convertToParamMap({mode:'recent',available:'0'}),{mode:'continue',availableOnly:true,kind:'EPUB'})).toEqual({mode:'recent',availableOnly:false,kind:'',before:undefined,after:undefined,explicit:true});
+    for(const query of [{available:'2'},{available:['0','1']},{before:'a',after:'b'},{mode:['recent','continue']},{kind:'wrong'},{before:''},{after:'a'.repeat(513)}])expect(()=>activityPage(convertToParamMap(query))).toThrow();
   });
 });

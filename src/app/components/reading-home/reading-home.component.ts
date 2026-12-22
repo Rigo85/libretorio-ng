@@ -61,7 +61,8 @@ export class ReadingHomeComponent implements OnInit,AfterViewInit,OnDestroy {
   readonly versions:Record<string,string>={};
   @ViewChild(BookDetailsPanelComponent) details?:BookDetailsPanelComponent;
   items:any[]=[];
-  onlyProgress=false;
+  onlyProgress=firstActivityPage.mode==='continue';
+  availableOnly=firstActivityPage.availableOnly;
   kind='';
   next?:string;
   previous?:string;
@@ -114,19 +115,21 @@ export class ReadingHomeComponent implements OnInit,AfterViewInit,OnDestroy {
       if(this.identity){
         try {
           const prefs=JSON.parse(localStorage.getItem(this.filterKey())??'null');
-          this.onlyProgress=prefs?.onlyProgress===true;
+          if(typeof prefs?.onlyProgress==='boolean')this.onlyProgress=prefs.onlyProgress;
+          if(typeof prefs?.availableOnly==='boolean')this.availableOnly=prefs.availableOnly;
           if(['','FILE','EPUB','AUDIOBOOK','COMIC-MANGA','NONE'].includes(prefs?.kind))this.kind=prefs.kind;
         }catch{}
       }
-      this.defaults={mode:this.onlyProgress?'continue':'recent',kind:this.kind};
+      this.defaults=this.filters();
       this.initialized=true;
       await this.syncPage(this.latestParams??this.route.snapshot?.queryParamMap??convertToParamMap({}));
     }catch{this.error='No se pudo consultar el historial. Vuelve a intentar.';this.cdr.markForCheck();}
   }
   private filterKey(){return `libretorio:history:filters:${this.identity?.userId}`;}
+  private filters():ActivityPage{return {mode:this.onlyProgress?'continue':'recent',availableOnly:this.availableOnly,kind:this.kind};}
   changeFilters(){
-    if(this.identity)try{localStorage.setItem(this.filterKey(),JSON.stringify({onlyProgress:this.onlyProgress,kind:this.kind}));}catch{}
-    void this.navigatePage({mode:this.onlyProgress?'continue':'recent',kind:this.kind,explicit:true});
+    if(this.identity)try{localStorage.setItem(this.filterKey(),JSON.stringify({onlyProgress:this.onlyProgress,availableOnly:this.availableOnly,kind:this.kind}));}catch{}
+    void this.navigatePage({...this.filters(),explicit:true});
   }
   refresh(){void this.navigatePage({...this.page,before:undefined,after:undefined,explicit:true},true);}
   turnPage(direction:'before'|'after'){
@@ -134,7 +137,7 @@ export class ReadingHomeComponent implements OnInit,AfterViewInit,OnDestroy {
     if(!cursor||this.loading)return;
     void this.navigatePage({...this.page,before:undefined,after:undefined,[direction]:cursor,explicit:true});
   }
-  private pageKey(page:ActivityPage){return JSON.stringify([page.mode,page.kind,page.before,page.after]);}
+  private pageKey(page:ActivityPage){return JSON.stringify([page.mode,page.availableOnly,page.kind,page.before,page.after]);}
   private async navigatePage(page:ActivityPage,force=false){
     const url=this.url(this.target,page);
     if(force)this.requestedPageKey=undefined;
@@ -159,14 +162,17 @@ export class ReadingHomeComponent implements OnInit,AfterViewInit,OnDestroy {
     const modal=this.modal;
     void (this.details?.hideManagedReader()??Promise.resolve()).finally(()=>modal?.dispose(true));
   }
-  async load(page:ActivityPage={mode:this.onlyProgress?'continue':'recent',kind:this.kind},scroll=false){
+  private showPage(page:ActivityPage){
+    this.page=page;this.onlyProgress=page.mode==='continue';this.availableOnly=page.availableOnly;
+    this.kind=page.kind;this.paged=!!(page.before||page.after);
+  }
+  async load(page:ActivityPage=this.filters(),scroll=false){
     this.requestedPageKey=this.pageKey(page);
     const generation=++this.generation;this.pageRequest?.abort();
     const request=this.pageRequest=new AbortController();
-    this.loading=true;this.error='';this.page=page;
-    this.onlyProgress=page.mode==='continue';this.kind=page.kind;this.paged=!!(page.before||page.after);
+    this.loading=true;this.error='';this.showPage(page);
     try {
-      const query=new URLSearchParams({mode:page.mode});if(page.kind)query.set('kind',page.kind);
+      const query=new URLSearchParams({mode:page.mode,available:page.availableOnly?'1':'0'});if(page.kind)query.set('kind',page.kind);
       if(page.before)query.set('before',page.before);if(page.after)query.set('after',page.after);
       const data=await this.api.request<any>('GET','/history?'+query,undefined,undefined,request.signal);
       if(generation!==this.generation)return;
@@ -184,8 +190,7 @@ export class ReadingHomeComponent implements OnInit,AfterViewInit,OnDestroy {
       if(generation!==this.generation)return;
       this.error=error.status===404?'El historial no esta habilitado en este backend.':error.message==='HISTORY_PAGING_UNAVAILABLE'?'La navegacion anterior requiere actualizar el backend.':'No se pudo consultar el historial. Vuelve a intentar.';
       if(this.committedPage){
-        this.page=this.committedPage;this.requestedPageKey=this.pageKey(this.page);
-        this.onlyProgress=this.page.mode==='continue';this.kind=this.page.kind;this.paged=!!(this.page.before||this.page.after);
+        this.showPage(this.committedPage);this.requestedPageKey=this.pageKey(this.page);
         const url=this.url(this.target,this.page);
         if(this.router.serializeUrl(url)!==this.router.url)void this.router.navigateByUrl(url,{replaceUrl:true});
       }

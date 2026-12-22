@@ -3,8 +3,9 @@
 h1{font-size:24px;margin:0 0 20px}h2{font-size:18px;line-height:1.4;margin:0;overflow-wrap:anywhere}
 .filters,.progress-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .filters select{width:230px;max-width:100%;height:44px}
-.progress-filter{display:inline-flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;margin-right:auto}
-.progress-filter input{margin:0;flex:none;width:18px;height:18px}
+.history-checks{display:flex;flex-wrap:wrap;gap:0 20px;margin-right:auto}
+.history-checks label{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.history-checks input{margin:0;flex:none;width:18px;height:18px}
 .refresh-button{display:grid;place-items:center;width:44px;height:44px;flex:none;padding:0;line-height:1;--bs-btn-color:var(--bs-body-color)}
 .refresh-button .bi{display:block;width:22px;height:22px;font-size:22px;line-height:1;vertical-align:0}
 .refresh-button .bi::before{display:block;vertical-align:0}
@@ -30,7 +31,7 @@ h1{font-size:24px;margin:0 0 20px}h2{font-size:18px;line-height:1.4;margin:0;ove
 h1:focus{outline:none}
 @media(max-width:600px){
   .reading-home{padding:16px 12px}.filters{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px}
-  .progress-filter{grid-column:1 / -1;margin:0}.filters select{width:100%;grid-column:1;grid-row:2}
+  .history-checks{grid-column:1 / -1;margin:0;column-gap:12px}.filters select{width:100%;grid-column:1;grid-row:2}
   .refresh-button{grid-column:2;grid-row:2}.history-list li{gap:12px;padding:16px 0}
   .cover-button{width:64px;height:96px}
   .title-button{min-height:44px;display:flex;align-items:flex-start}

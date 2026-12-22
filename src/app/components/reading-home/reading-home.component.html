@@ -1,7 +1,10 @@
 <section class="reading-home">
   <h1 tabindex="-1">Actividad reciente</h1>
   <div class="filters">
-    <label class="progress-filter"><input type="checkbox" class="form-check-input" [(ngModel)]="onlyProgress" (change)="changeFilters()">Solo con progreso</label>
+    <div class="history-checks">
+      <label><input type="checkbox" class="form-check-input" [(ngModel)]="onlyProgress" (change)="changeFilters()">Solo con progreso</label>
+      <label><input type="checkbox" class="form-check-input" [(ngModel)]="availableOnly" (change)="changeFilters()">Ocultar no disponibles</label>
+    </div>
     <select class="form-select" aria-label="Tipo registrado en el cat&#225;logo" [(ngModel)]="kind" (change)="changeFilters()">
       <option value="">Todos los materiales</option><option value="FILE">Archivos</option>
       <option value="EPUB">Carpetas EPUB</option><option value="AUDIOBOOK">Carpetas de audio</option>
@@ -14,7 +17,7 @@
     @else if(loading){<p role="status">Cargando actividad...</p>}
     @else if(opening){<p role="status">Abriendo material...</p>}
   </div>
-  @if(!loading&&!error&&!items.length){<p class="text-body-secondary">{{paged?'No hay actividad en este tramo.':onlyProgress||kind?'No hay materiales con estos filtros.':'No hay visitas registradas.'}}</p>}
+  @if(!loading&&!error&&!items.length){<p class="text-body-secondary">{{paged?'No hay actividad en este tramo.':onlyProgress||availableOnly||kind?'No hay materiales con estos filtros.':'No hay visitas registradas.'}}</p>}
   <ul class="history-list" [attr.aria-busy]="loading">
     @for(item of items;track item.id){
       <li [attr.data-archive-id]="item.archiveId">
